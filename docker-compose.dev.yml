@@ -1,0 +1,65 @@
+# Docker Compose for development with hot reload
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: membership-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: membership_db
+      POSTGRES_USER: membership_user
+      POSTGRES_PASSWORD: membership_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - membership-dev-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: membership-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - membership-dev-network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: membership-app-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://membership_user:membership_password@postgres:5432/membership_db
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=your-development-secret-key
+      - REDIS_URL=redis://redis:6379
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - membership-dev-network
+    command: npm run dev
+
+volumes:
+  postgres_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+
+networks:
+  membership-dev-network:
+    driver: bridge
